@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SafetyPro Study — OSHA 30 & STS-C</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0a0c10;--card:#13161e;--card2:#1a1d26;
+    --border:#1e2535;--border2:#2a3448;
+    --orange:#ff6600;--green:#22c55e;--red:#ef4444;
+    --blue:#3b82f6;--purple:#8b5cf6;--teal:#06b6d4;
+    --yellow:#d97706;--text:#f0f2f5;--muted:#8892a4;--dim:#4a5568;
+    --font-d:'Barlow Condensed',sans-serif;
+    --font-b:'Barlow',sans-serif;
+    --font-m:'IBM Plex Mono',monospace;
+  }
+  html,body,#root{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-b);font-size:15px;-webkit-font-smoothing:antialiased}
+  button{cursor:pointer;border:none;background:none;font-family:inherit;color:inherit}
+  input,select{font-family:inherit;color:inherit}
+  ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+  ::selection{background:var(--orange);color:#000}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes pop{0%{transform:scale(0.95)}100%{transform:scale(1)}}
+  .fade{animation:fadeIn .25s ease}
+  .pop{animation:pop .2s ease}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useMemo, useCallback } = React;
+
+// ── SM-2 Spaced Repetition ─────────────────────────────────────────────────
+function sm2(card={}, quality){
+  let {ef=2.5,interval=1,reps=0}=card;
+  if(quality>=3){
+    if(reps===0)interval=1;
+    else if(reps===1)interval=6;
+    else interval=Math.round(interval*ef);
+    reps++;
+  }else{reps=0;interval=1;}
+  ef=Math.max(1.3,ef+0.1-(5-quality)*(0.08+(5-quality)*0.02));
+  return{ef,interval,reps,due:Date.now()+interval*86400000};
+}
+const isDue=c=>!c||!c.due||c.due<=Date.now();
+
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const TERMS=[
+  {id:'t1',cat:'OSHA Fundamentals',term:'OSHA',short:'Occupational Safety and Health Administration',
+   def:'Federal agency under the U.S. Dept of Labor that sets and enforces workplace safety standards. Created by the OSH Act of 1970.',
+   ex:'OSHA conducts unannounced inspections and can fine employers up to $16,131 per serious violation and $161,323 for willful or repeat violations.',
+   mem:'"Our Safety Has Authority" — OSHA is the authority over workplace safety. Established 1970.',tags:['OSHA30','STS-C']},
+  {id:'t2',cat:'OSHA Fundamentals',term:'General Duty Clause',short:'Section 5(a)(1) — employer must provide hazard-free workplace even without a specific standard',
+   def:'Requires employers to provide a workplace free from recognized hazards likely to cause death or serious physical harm, even when no specific OSHA standard applies.',
+   ex:'Heat illness has no specific OSHA construction standard, but employers can be cited under the General Duty Clause if a worker suffers heat stroke.',
+   mem:'"No rule? General Duty still applies." Think of it as the catch-all safety net.',tags:['OSHA30']},
+  {id:'t3',cat:'OSHA Fundamentals',term:'Competent Person',short:'Can IDENTIFY hazards AND has AUTHORITY to correct them',
+   def:'One who is capable of identifying existing and predictable hazards in the surroundings or working conditions which are hazardous to employees, AND who has authorization to take prompt corrective measures.',
+   ex:'On an excavation, the Competent Person classifies the soil and inspects the trench daily. On scaffold, they inspect before each shift.',
+   mem:'Two parts: KNOW the hazard + POWER to fix it. Think "Captain" — they identify AND command the correction.',tags:['OSHA30','STS-C','KEY']},
+  {id:'t4',cat:'OSHA Fundamentals',term:'Qualified Person',short:'Recognized degree, certificate, or professional standing in a field',
+   def:'One who by possession of a recognized degree, certificate, or professional standing, or by extensive knowledge, training, and experience has demonstrated ability to solve or resolve problems in the subject matter.',
+   ex:'A licensed structural engineer who designs a temporary shoring system is a Qualified Person. A Qualified Person designs; a Competent Person inspects.',
+   mem:'Qualified = Credentials + expertise. Compare: Competent = Identify + Correct on the jobsite.',tags:['OSHA30']},
+  {id:'t5',cat:'OSHA Fundamentals',term:'OSHA 300 Log',short:'Log of Work-Related Injuries and Illnesses — 7 days to record',
+   def:'Form used to record work-related injuries and illnesses. Employers with 10+ employees must maintain it. The OSHA 300A summary must be posted Feb 1 – April 30 each year.',
+   ex:'Worker fractures wrist on site = recordable. Enter it on the OSHA 300 Log within 7 calendar days.',
+   mem:'300 = the LOG. 300A = ANNUAL SUMMARY (posted Feb–April). 301 = individual INCIDENT REPORT. Three forms, three jobs.',tags:['OSHA30','STS-C']},
+  {id:'t6',cat:'OSHA Fundamentals',term:'Reporting Timeframes',short:'Fatality = 8 hrs | Hospitalization/Amputation/Eye loss = 24 hrs',
+   def:'Employers must report work-related fatalities to OSHA within 8 hours. Work-related in-patient hospitalizations, amputations, or losses of an eye must be reported within 24 hours.',
+   ex:'Worker dies on site at 9am → report to OSHA by 5pm. Worker loses fingertip at 9am → report by 9am the next day.',
+   mem:'"8 for fate, 24 for the rest." Fatality = 8 hours. Hospital/Amputation/Eye = 24 hours.',tags:['OSHA30']},
+  {id:'t7',cat:'Focus Four',term:'Focus Four Hazards',short:'Falls · Struck-By · Caught-In/Between · Electrocution',
+   def:'The four hazard categories responsible for the majority of construction fatalities. OSHA dedicates heavy training to these because addressing them saves the most lives.',
+   ex:'In a recent year, the Focus Four caused over 60% of all construction worker deaths. Falls alone = roughly 1/3 of all fatalities.',
+   mem:'"FSCE" — Falls, Struck-by, Caught-in, Electrocution. Picture a site: someone Falls, gets Hit, gets Crushed, or gets Zapped.',tags:['OSHA30','KEY']},
+  {id:'t8',cat:'Focus Four',term:'Struck-By Hazard',short:'Moving object makes forceful contact with a worker',
+   def:'Occurs when a worker is hit by a moving object. Four types: Falling object, Flying object, Swinging object, Rolling/sliding object.',
+   ex:'A pipe fitting dropped 20 feet from scaffolding strikes a worker below — a falling-object struck-by. Wear hard hats.',
+   mem:'Struck-By = Something hits YOU. 4 types: Falling, Flying, Swinging, Rolling.',tags:['OSHA30','Focus Four']},
+  {id:'t9',cat:'Focus Four',term:'Caught-In/Between Hazard',short:'Worker is caught, crushed, or pinched between objects',
+   def:'Occurs when a worker is caught, compressed, or crushed between two or more objects. Includes trench cave-ins, unguarded rotating equipment, and pinch points.',
+   ex:'Worker sleeve caught in an unguarded drill press = caught-in. Trench collapses on a worker = caught-in/between.',
+   mem:'Caught-In = YOU are caught or compressed. Think "sandwiched." Trench collapse, nip points, pinch points.',tags:['OSHA30','Focus Four']},
+  {id:'t10',cat:'Fall Protection',term:'Fall Protection Trigger Height',short:'Construction = 6 ft | Scaffolds = 10 ft | General Industry = 4 ft',
+   def:'29 CFR 1926.502 requires fall protection at 6 feet in construction work. On scaffolds (Subpart L), fall protection is required at 10 feet. General industry (1910) requires it at 4 feet.',
+   ex:'Workers framing a roof at 8 ft need fall protection. Workers on scaffolding need protection at 10 ft, not 6 ft — a common exam trick.',
+   mem:'"Six to stay alive in construction." Scaffold is 10 ft. General industry is 4 ft. Know all three numbers.',tags:['OSHA30','KEY']},
+  {id:'t11',cat:'Fall Protection',term:'PFAS — Personal Fall Arrest System',short:'Harness + Connector + Anchorage — arrests a fall before you hit the ground',
+   def:'A system used to arrest an employee in a fall. Three components: (1) Full-body harness, (2) Connecting means (lanyard or SRL), (3) Anchorage. Must limit arrest force to 1,800 lbs and stop fall within 3.5 ft of free fall.',
+   ex:'Roofer working at 12 ft: PFAS anchored on ridge, 6-ft shock-absorbing lanyard, full-body harness. All three components required.',
+   mem:'PFAS = 3 links: Anchorage → Connector → Harness (ACH). "Arresting the Fall with 3 links in the chain."',tags:['OSHA30','KEY']},
+  {id:'t12',cat:'Fall Protection',term:'Anchorage Point',short:'Must support 5,000 lbs per attached employee',
+   def:'A secure point of attachment for a PFAS. Must support at least 5,000 pounds per attached employee, or be designed with a 2:1 safety factor by a qualified person.',
+   ex:'A structural steel beam works. A cable tie or drain pipe does NOT qualify as an anchorage point.',
+   mem:'"Five thousand to stay alive." 5,000 lbs = weight of a mid-size SUV. Your anchor must hold a car.',tags:['OSHA30']},
+  {id:'t13',cat:'Fall Protection',term:'Guardrail System',short:'42" top rail · 21" mid-rail · 4" toeboard · 200 lb force capacity',
+   def:'A barrier to prevent falls. Top rail: 42 inches (±3 in.) capable of withstanding 200 lbs. Mid-rail at ~21 inches. Toeboard (4 inches) required when tools or materials could fall below.',
+   ex:'Scaffold guardrail at 42 in. with mid-rail protects from open edges. Toeboards prevent dropped tools from becoming falling-object hazards.',
+   mem:'"42 - 21 - 4" — top rail, mid-rail, toeboard. 42 is the key number. Think: about your waist/hip height.',tags:['OSHA30']},
+  {id:'t14',cat:'Excavation & Trenching',term:'Cave-In',short:'Most lethal excavation hazard — soil can weigh 100 lbs per cubic foot',
+   def:'The collapse of soil or rock material into an excavation. A cubic yard of soil weighs approximately 1.5 tons — a partial collapse can trap and asphyxiate a worker in minutes. Protective systems required for trenches 5 ft or deeper.',
+   ex:'A 5-ft deep, 3-ft wide trench collapses on a worker. Even a partial collapse can be fatal. Protective systems = mandatory at 5 ft+.',
+   mem:'"A ton of soil per cubic yard." Imagine a small car falling on you. No trench without protection.',tags:['OSHA30','KEY']},
+  {id:'t15',cat:'Excavation & Trenching',term:'Soil Classification',short:'Type A = most stable | Type B = medium | Type C = least stable',
+   def:'Type A: Cohesive, hard clay, uncracked, ≥1.5 tsf. Type B: Silt, sandy loam, previously disturbed, 0.5–1.5 tsf. Type C: Sand, gravel, submerged soil, <0.5 tsf. Determines required sloping angles.',
+   ex:'Type A slope = 3/4:1 (53°). Type B = 1:1 (45°). Type C = 1.5:1 (34°). Sandy soil near water is almost always Type C.',
+   mem:'"ABC = Awesome, Borderline, Caution." A = Awesome stable clay. C = Crumbly dangerous sand. Always classify before entry.',tags:['OSHA30']},
+  {id:'t16',cat:'Excavation & Trenching',term:'Spoil Pile',short:'Must be at least 2 feet from the edge of the trench',
+   def:'Excavated material stockpiled near a trench. Must be stored at least 2 feet from the trench edge to prevent surcharge loading that could cause a cave-in.',
+   ex:'A backhoe operator dumps clay — it must land 2+ feet from the trench lip. Stacking too close is a common violation.',
+   mem:'"Two feet from the edge." That\'s the minimum setback. Easy to remember: 2-foot buffer between dirt pile and the drop.',tags:['OSHA30']},
+  {id:'t17',cat:'Electrical Safety',term:'GFCI',short:'Ground Fault Circuit Interrupter — trips in 1/40th of a second to prevent electrocution',
+   def:'Monitors current flow in a circuit. If it detects a 5-milliamp difference between hot and neutral conductors (current leaking, possibly through a person), it trips the circuit within 1/40th of a second. Required on all temporary construction power.',
+   ex:'All cord sets and power tools on a construction site must be GFCI protected per 29 CFR 1926.404. Use GFCI outlets or GFCI-protected extension cords.',
+   mem:'"Get Fast Circuit Interruption." Trips faster than your heart can fibrillate. "Life-saving little button."',tags:['OSHA30','KEY']},
+  {id:'t18',cat:'Electrical Safety',term:'Lockout/Tagout (LOTO)',short:'Energy control procedure — isolate hazardous energy before servicing equipment',
+   def:'Uses locks and tags to render energy-isolating devices inoperable so hazardous energy (electrical, pneumatic, hydraulic, thermal, mechanical, gravitational) cannot be released during service or maintenance.',
+   ex:'Before replacing a belt on an electric conveyor: disconnect power, apply lock, tag it, verify energy release (push start — nothing), then work safely.',
+   mem:'LOTO 6 steps: Notify → Identify Energy → Isolate → Lock → Release Stored Energy → Verify zero energy. "Nobody Is Ever In Risk — Verify."',tags:['OSHA30','KEY']},
+  {id:'t19',cat:'Electrical Safety',term:'Overhead Power Line Clearance',short:'Minimum 10 feet clearance for lines up to 50kV',
+   def:'29 CFR 1926.1408 requires a minimum clearance of 10 feet from overhead lines up to 50kV for cranes and derricks. The same 10-foot clearance applies for all construction operations under 1926.416.',
+   ex:'Scaffolding, ladders, and equipment must all stay 10 feet away from overhead power lines. More clearance required for higher voltages.',
+   mem:'"Ten feet from the line." Easy number to remember. If it\'s overhead and energized, stay 10 feet away minimum.',tags:['OSHA30']},
+  {id:'t20',cat:'Scaffolding',term:'Scaffold Fall Protection Height',short:'Fall protection required at 10 feet on scaffolds (not 6 ft)',
+   def:'29 CFR 1926 Subpart L requires fall protection on supported scaffolds when the working level is 10 or more feet above the ground. This is a key exception to the general 6-foot rule in construction.',
+   ex:'Workers on a 7-ft scaffold don\'t technically require fall protection by the scaffold standard, but the 6-ft rule applies if it\'s not scaffold work.',
+   mem:'"Scaffold = 10." General construction = 6. This difference is a known exam trap. Scaffold specific standard overrides the general rule.',tags:['OSHA30','KEY']},
+  {id:'t21',cat:'Scaffolding',term:'Scaffold Plank Overhang',short:'Must extend 6 to 18 inches beyond supports',
+   def:'29 CFR 1926.452 requires scaffold planks to extend at least 6 inches but no more than 18 inches beyond their end supports. Too little = tip hazard. Too much = lever/trip hazard.',
+   ex:'Plank extending only 3 inches past the support = violation. Plank extending 24 inches = violation. The sweet spot is 6–18 inches.',
+   mem:'"6 to 18." Six minimum (don\'t short), 18 maximum (don\'t overhang). Think: fist-width minimum, forearm-length maximum.',tags:['OSHA30']},
+  {id:'t22',cat:'Scaffolding',term:'Scaffold Capacity',short:'Supported = 4× intended load | Suspended = 6× intended load',
+   def:'Supported scaffolds must be capable of supporting their own weight plus at least 4 times the maximum intended load. Suspended scaffolds must support their own weight plus at least 6 times the maximum intended load.',
+   ex:'If your crew and materials weigh 2,000 lbs on a supported scaffold, the scaffold must be rated for at least 8,000 lbs (4× 2,000).',
+   mem:'"4 for supported, 6 for suspended." Suspended is riskier so requires a higher safety factor.',tags:['OSHA30']},
+  {id:'t23',cat:'Hazard Communication',term:'SDS — Safety Data Sheet',short:'16-section document detailing chemical hazards, PPE, and emergency response',
+   def:'A standardized 16-section document providing detailed information on a chemical: its hazards, safe handling, required PPE, first aid, spill response, and disposal. Replaced MSDS under GHS-aligned HazCom 2012.',
+   ex:'Before using concrete sealer: Section 2 = silica hazard, Section 8 = N95 respirator required, Section 14 = transport regulations.',
+   mem:'"16 sections." Key ones: 2 (Hazards), 4 (First Aid), 8 (PPE/Exposure), 14 (Transport). Memorize 2-4-8 as the action sections.',tags:['OSHA30','KEY']},
+  {id:'t24',cat:'Hazard Communication',term:'GHS Pictograms',short:'9 red diamond symbols — each indicates a specific type of chemical hazard',
+   def:'Nine standardized hazard symbols under the Globally Harmonized System. Key ones: Skull & crossbones (acute toxicity), Flame (flammable), Corrosion (burns skin/metal), Exclamation mark (irritant/less severe), Health hazard silhouette (carcinogen/organ damage), Gas cylinder (compressed gas).',
+   ex:'Hydrochloric acid: Corrosion pictogram (melting hand) + Skull & crossbones (acute toxicity). Both appear because it has two hazard types.',
+   mem:'"9 red diamonds." Skull = deadly. ! = irritant (less severe). Flame = fire risk. Corrosion = burns. Health hazard = long-term damage.',tags:['OSHA30']},
+  {id:'t25',cat:'Hazard Communication',term:'Signal Words',short:'DANGER = severe | WARNING = less severe — only one word per label',
+   def:'Words on chemical labels indicating relative hazard severity. "DANGER" for more severe categories. "WARNING" for less severe. Only one signal word appears per label even if multiple hazards exist.',
+   ex:'Highly flammable solvent (flash point <23°C) = "DANGER." Moderately flammable product = "WARNING."',
+   mem:'"DANGER > WARNING." Traffic light: red = DANGER (stop now!), yellow = WARNING (proceed carefully). Only one word per label.',tags:['OSHA30']},
+  {id:'t26',cat:'PPE',term:'Hierarchy of Controls',short:'ELIMINATION → Substitution → Engineering → Administrative → PPE',
+   def:'A framework for hazard control from most to least effective. 1. Elimination (remove the hazard). 2. Substitution (replace with less hazardous). 3. Engineering controls (isolate people from hazard). 4. Administrative controls (change how work is done). 5. PPE (protect the worker from exposure).',
+   ex:'Silica dust from grinding: Eliminate (pre-cut), Substitute (wet cutting), Engineer (local exhaust), Administrative (rotate workers), PPE (N95 respirator).',
+   mem:'"Eliminate, Sub, Engineer, Admin, PPE." PPE is LAST RESORT — always start at the top. "Protect people, not just profits."',tags:['OSHA30','STS-C','KEY']},
+  {id:'t27',cat:'PPE',term:'Hard Hat Classes',short:'Class E = 20,000 volts | Class G = 2,200 volts | Class C = no electrical protection',
+   def:'Classes define electrical protection: Class E (Electrical) = tested to 20,000 volts. Class G (General) = tested to 2,200 volts. Class C (Conductive) = NO electrical protection. Types I (top only) and II (top + lateral impact) define impact protection geometry.',
+   ex:'Working near overhead power lines or energized panels: must wear Class E. Working away from all electrical hazards: Class G may suffice.',
+   mem:'"E for Extreme (20k volts), G for General (2,200), C for Conductive (zero protection)." Near electricity = Class E.',tags:['OSHA30']},
+  {id:'t28',cat:'PPE',term:'High-Visibility Vest Classes',short:'Class 1 = low traffic | Class 2 = roadway | Class 3 = highway/high speed',
+   def:'ANSI/ISEA 107 classifies high-visibility apparel. Class 1: low-risk environments, off-road, slow speeds. Class 2: roadway work, parking lots, higher speeds. Class 3: highest visibility, highway work, high-speed traffic.',
+   ex:'Highway pavement marking crew needs Class 3 vests — exactly the work you\'re coming from. Class 2 for typical road construction.',
+   mem:'"Higher class = more danger." Class 3 = highway, high speed, maximum visibility. Class 1 = warehouse or low-traffic lot.',tags:['OSHA30']},
+  {id:'t29',cat:'Confined Spaces',term:'Confined Space — 3 Criteria',short:'Large enough to enter + Limited entry/exit + Not designed for continuous occupancy',
+   def:'A space that meets ALL THREE: (1) Large enough for an employee to enter and perform work, (2) Has limited or restricted means for entry or exit, (3) Is not designed for continuous employee occupancy.',
+   ex:'Utility vault, sewer manhole, fuel tank, large pipe — all can be confined spaces if all 3 criteria are met.',
+   mem:'"ELC" — Enter (large enough), Limited entry/exit, Continuous occupancy (not). All three must be true.',tags:['OSHA30']},
+  {id:'t30',cat:'Confined Spaces',term:'PRCS — Permit-Required Confined Space',short:'Confined space with serious hazard requiring written permit, 4 roles, continuous monitoring',
+   def:'A confined space that contains or has potential to contain a serious hazard: atmospheric (toxic/flammable/O2 deficient), engulfment, configuration/entrapment, or any other recognized serious hazard. Requires a written permit, Entry Supervisor, Authorized Entrant, and Attendant.',
+   ex:'Sewer manhole (methane/H2S), grain silo (engulfment), boiler (configuration + atmospheric) = all PRCS. Air monitoring required before AND during entry.',
+   mem:'"Permit + 4 roles: Plan, Attend, Enter, Supervise." No permit = no entry. Attendant NEVER enters — that\'s the #1 exam trap.',tags:['OSHA30','KEY']},
+  {id:'t31',cat:'Confined Spaces',term:'IDLH',short:'Immediately Dangerous to Life or Health — O₂ < 19.5%, LEL > 10%, CO > 1,200 ppm',
+   def:'A condition posing an immediate threat to life or irreversible health effects. Key values: O₂ < 19.5% (deficient) or > 23.5% (enriched), Flammable gas > 10% of LEL, CO > 1,200 ppm, H₂S > 100 ppm.',
+   ex:'Air monitor in a manhole shows O₂ at 18% = IDLH. Do not enter without SCBA. Normal O₂ in air = 20.9%.',
+   mem:'"I Don\'t Live Here." Immediately threatening. Normal O₂ = 20.9%. Deficient = below 19.5%. Enriched (also dangerous) = above 23.5%.',tags:['OSHA30']},
+  {id:'t32',cat:'STS-C Concepts',term:'TRIR — Total Recordable Incident Rate',short:'(Recordables × 200,000) ÷ Total Hours Worked',
+   def:'A lagging safety metric showing the rate of OSHA recordable incidents per 100 full-time workers per year. The 200,000 constant represents 100 employees × 2,000 hrs/year.',
+   ex:'10 recordables in 500,000 hours worked: TRIR = (10 × 200,000) / 500,000 = 4.0. Construction industry average ≈ 2.5–3.5.',
+   mem:'"Incidents × 200K, then divide by hours." The 200,000 is your constant — memorize it. It normalizes to 100 workers.',tags:['OSHA30','STS-C','KEY']},
+  {id:'t33',cat:'STS-C Concepts',term:'Leading vs. Lagging Indicators',short:'Leading = proactive (predict future) | Lagging = reactive (measure past)',
+   def:'Lagging indicators measure past performance outcomes: TRIR, DART rate, lost days, workers\' comp costs. Leading indicators are proactive metrics that predict future performance: safety observations, near-miss reports, toolbox talk completion rates, inspection rates.',
+   ex:'Lagging: "3 recordables last quarter." Leading: "Completed 98% of scheduled toolbox talks, filed 47 near-miss reports this month."',
+   mem:'"Lagging = rear-view mirror. Leading = windshield." Drive by looking FORWARD. Use both, but invest in leading indicators.',tags:['STS-C','KEY']},
+  {id:'t34',cat:'STS-C Concepts',term:'Root Cause Analysis (RCA)',short:'Find the SYSTEM failure, not just the immediate cause — 5 Whys technique',
+   def:'A structured approach to finding the fundamental cause of an incident rather than just the immediate/direct cause. Common methods: 5 Whys, Fishbone (Ishikawa) diagram. Prevents recurrence by fixing systems, not just behaviors.',
+   ex:'Worker slips on wet stairs. Why wet? Drain clogged. Why clogged? No inspection schedule. Why no schedule? No PM program. Root cause: lack of a preventive maintenance system.',
+   mem:'"5 Whys — ask why 5 times to reach the root." Immediate cause → Contributing factors → Root cause. Pull the weed by the root, not just cut the stem.',tags:['STS-C','KEY']},
+  {id:'t35',cat:'STS-C Concepts',term:'JHA / JSA — Job Hazard Analysis',short:'Break job into steps → identify hazard at each step → define control',
+   def:'A technique analyzing the relationship between worker, task, tools, and environment. Identifies hazards before they cause harm by reviewing each task step. Three columns: Task Step | Hazard | Control.',
+   ex:'JHA for roof flashing: Step 1=access roof (fall from ladder); Step 2=set up tools (dropped tools/struck-by); Step 3=cut metal (laceration). Control listed for each step.',
+   mem:'"3 columns: STEP | HAZARD | CONTROL." Write the recipe before you cook. A JHA is a hazard recipe for each job.',tags:['OSHA30','STS-C','KEY']},
+  {id:'t36',cat:'STS-C Concepts',term:'Near Miss',short:'No injury occurred but the potential was there — most valuable leading indicator',
+   def:'An unplanned event that did not result in injury, illness, or damage but had the potential to do so. Also called a "close call." Near misses are free lessons — they reveal systemic hazards before someone gets hurt.',
+   ex:'A crane load swings and narrowly misses a worker. No injury — but investigate immediately. Was the load properly rigged? Was the swing radius clear?',
+   mem:'"Near miss = free lesson." Treat every near miss like a fatality that took a wrong turn. Report ALL near misses.',tags:['STS-C','KEY']},
+  {id:'t37',cat:'STS-C Concepts',term:'Heinrich\'s Triangle',short:'1 fatality : 29 serious injuries : 300 minor incidents : thousands of near misses',
+   def:'H.W. Heinrich\'s theory that for every major accident there are many minor incidents and unsafe behaviors at the base of the triangle. Addressing near misses and unsafe conditions at the base prevents serious injuries and fatalities at the peak.',
+   ex:'Ignore 300 near misses → 29 injuries → eventually a fatality. Investigate near misses aggressively. Fix the base to protect the peak.',
+   mem:'"300 → 29 → 1." Fix the base to protect the peak. Near misses are FREE lessons — don\'t waste them.',tags:['STS-C']},
+  {id:'t38',cat:'STS-C Concepts',term:'Safety Management System (SMS)',short:'PDCA cycle applied to safety: Plan → Do → Check → Act (ISO 45001)',
+   def:'A formal, organization-wide approach to managing safety through policies, objectives, hazard assessment, assurance, and promotion. Standards: ANSI/ASSP Z10, ISO 45001 (replaced OHSAS 18001 in 2018). Follows the PDCA continuous improvement cycle.',
+   ex:'A GC implements an SMS: CEO-signed safety policy, quarterly audits, monthly safety committees, documented corrective actions, near-miss culture.',
+   mem:'"PDCA = Plan (policy), Do (implement), Check (audit), Act (correct)." It\'s a never-ending loop. ISO 45001 replaced OHSAS 18001 in 2018.',tags:['STS-C']},
+  {id:'t39',cat:'Health Hazards',term:'Crystalline Silica / Silicosis',short:'Concrete/masonry dust → causes silicosis (irreversible lung disease) — PEL = 50 μg/m³',
+   def:'Crystalline silica (quartz) is found in concrete, masonry, stone, sand, and gravel. Cutting, drilling, or grinding releases respirable dust causing silicosis, lung cancer, and COPD. 29 CFR 1926.1153. PEL = 50 μg/m³ TWA.',
+   ex:'Angle-grinding concrete blocks generates silica dust. OSHA Table 1 controls: integrated water delivery or local exhaust ventilation.',
+   mem:'"Silicon = Stone killer." The fine invisible dust is the dangerous kind. Wet methods and exhaust ventilation first; respirator as backup.',tags:['OSHA30']},
+  {id:'t40',cat:'Health Hazards',term:'Heat Stroke vs. Heat Exhaustion',short:'Heat exhaustion = heavy sweat, weak pulse | Heat stroke = no sweat + confusion = 911',
+   def:'Heat exhaustion: heavy sweating, weakness, cold/pale skin, weak pulse — treat with cool area, water, rest. Heat stroke: confusion, loss of consciousness, hot/DRY skin (stops sweating), dangerously high body temp — MEDICAL EMERGENCY, call 911 and cool immediately.',
+   ex:'Worker dizzy with weak pulse in 95°F heat = heat exhaustion. Move to shade, cool water. If confusion develops and sweating stops = heat stroke → 911.',
+   mem:'"Dry + confused = 911." When they stop sweating in the heat, the body is failing. OSHA mantra: Water, Rest, Shade.',tags:['OSHA30']},
+];
+
+const QUIZ=[
+  {id:'q1',cert:'OSHA30',cat:'Fall Protection',q:'At what height is fall protection required in construction?',opts:['4 feet','6 feet','8 feet','10 feet'],ans:1,exp:'29 CFR 1926.502 requires fall protection at 6 feet in construction. General industry requires it at 4 feet. Scaffolds require it at 10 feet.'},
+  {id:'q2',cert:'OSHA30',cat:'OSHA Fundamentals',q:'A "Competent Person" in construction must be able to:',opts:['Hold a college safety degree','Identify hazards AND have authority to correct them','Have 10+ years of experience','Be OSHA certified'],ans:1,exp:'A Competent Person must be able to identify existing and predictable hazards AND have authority to take corrective action. No specific degree or certification is required by OSHA.'},
+  {id:'q3',cert:'OSHA30',cat:'Electrical Safety',q:'GFCI devices trip when they detect a current imbalance of:',opts:['1 milliamp','5 milliamps','15 milliamps','50 milliamps'],ans:1,exp:'A GFCI trips when it detects a difference of 5 milliamps between hot and neutral conductors, indicating current may be leaking through a person to ground.'},
+  {id:'q4',cert:'OSHA30',cat:'Excavation',q:'How far from a trench edge must spoil piles be placed?',opts:['1 foot','2 feet','3 feet','5 feet'],ans:1,exp:'29 CFR 1926.651(j)(2) requires excavated material (spoil pile) to be kept at least 2 feet from the trench edge to prevent surcharge loading that could cause a cave-in.'},
+  {id:'q5',cert:'OSHA30',cat:'OSHA Fundamentals',q:'How soon must an employer report a worker fatality to OSHA?',opts:['Immediately','Within 4 hours','Within 8 hours','Within 24 hours'],ans:2,exp:'Work-related fatalities must be reported to OSHA within 8 hours. Hospitalizations, amputations, or eye losses must be reported within 24 hours.'},
+  {id:'q6',cert:'OSHA30',cat:'Fall Protection',q:'What is the required height for a guardrail top rail?',opts:['36 inches','38 inches','42 inches','48 inches'],ans:2,exp:'29 CFR 1926.502 requires guardrail top rails to be 42 inches (+/- 3 inches) high, capable of withstanding 200 lbs of force outward and downward.'},
+  {id:'q7',cert:'Both',cat:'Hazard Controls',q:'Which is the MOST effective level in the Hierarchy of Controls?',opts:['PPE','Administrative controls','Engineering controls','Elimination'],ans:3,exp:'Elimination — removing the hazard entirely — is the most effective control. PPE is the LEAST effective because it only protects the worker without removing the hazard.'},
+  {id:'q8',cert:'OSHA30',cat:'Scaffolding',q:'At what height is fall protection required on scaffolds?',opts:['6 feet','8 feet','10 feet','12 feet'],ans:2,exp:'29 CFR 1926 Subpart L requires fall protection on scaffolds at 10 feet — NOT 6 feet like general construction. This distinction is frequently tested on the OSHA 30 exam.'},
+  {id:'q9',cert:'OSHA30',cat:'OSHA Fundamentals',q:'Which OSHA form must be POSTED in the workplace from Feb 1 through April 30?',opts:['OSHA 300 Log','OSHA 300A Annual Summary','OSHA 301 Incident Report','OSHA Poster'],ans:1,exp:'The OSHA 300A (Annual Summary) must be posted February 1 through April 30 each year. The 300 Log is maintained but not required to be posted.'},
+  {id:'q10',cert:'OSHA30',cat:'Hazard Communication',q:'How many sections does a GHS-compliant Safety Data Sheet (SDS) contain?',opts:['8','10','14','16'],ans:3,exp:'GHS-compliant SDS documents contain exactly 16 standardized sections. Key sections: 2 (Hazards), 4 (First Aid), 8 (Exposure/PPE), 14 (Transport).'},
+  {id:'q11',cert:'OSHA30',cat:'Excavation',q:'What type of soil is considered the MOST stable for excavation?',opts:['Type C','Type B','Type A','Type D'],ans:2,exp:'Type A soil is the most cohesive and stable, with compressive strength ≥1.5 tsf. Type C is the least stable (sand, gravel, submerged). There is no "Type D."'},
+  {id:'q12',cert:'OSHA30',cat:'Confined Spaces',q:'In a Permit-Required Confined Space entry, the attendant (hole watch):',opts:['May enter to perform quick rescue','Must NOT enter — must call rescue team','Can enter with an OSHA 10 card','Must verify conditions before entrant enters'],ans:1,exp:'The attendant must NEVER enter a Permit-Required Confined Space to rescue. Their job is to maintain contact with entrants, monitor conditions, and summon rescue. Untrained attendant entry leads to multiple fatalities.'},
+  {id:'q13',cert:'OSHA30',cat:'Fall Protection',q:'A PFAS anchorage point must be capable of supporting:',opts:['1,800 lbs per employee','2,500 lbs per employee','5,000 lbs per employee','10,000 lbs total'],ans:2,exp:'29 CFR 1926.502(d)(15) requires PFAS anchorages to support at least 5,000 pounds per attached employee, or be designed with a 2:1 safety factor based on the maximum arrest force.'},
+  {id:'q14',cert:'STS-C',cat:'STS-C Concepts',q:'Which of the following is a LEADING safety indicator?',opts:['Total Recordable Incident Rate (TRIR)','Number of lost workdays','Percentage of safety observations completed','Workers\' compensation costs'],ans:2,exp:'Leading indicators are proactive and predictive — they measure safety activities before incidents happen (observations, near-miss reports, training completion). TRIR, lost days, and comp costs are all lagging indicators.'},
+  {id:'q15',cert:'STS-C',cat:'Incident Investigation',q:'What is the PRIMARY purpose of an incident investigation?',opts:['Determine who is at fault','Calculate how it affects the TRIR','Identify root causes to prevent recurrence','Satisfy OSHA reporting requirements'],ans:2,exp:'The primary purpose of incident investigation is to identify root causes and implement corrective actions to prevent recurrence — NOT to assign blame. Blame-focused investigations miss systemic issues.'},
+  {id:'q16',cert:'OSHA30',cat:'Focus Four',q:'A worker\'s arm is pulled into an unguarded rotating shaft. This is which Focus Four hazard?',opts:['Struck-by','Falls','Caught-in/between','Electrocution'],ans:2,exp:'A caught-in/between hazard occurs when a body part is compressed, pinched, or caught by machinery — rotating shafts, nip points, in-running parts. This differs from struck-by, where an object hits the worker.'},
+  {id:'q17',cert:'STS-C',cat:'STS-C Concepts',q:'The TRIR formula is:',opts:['(Incidents / Hours) × 100','(Incidents × 200,000) ÷ Total Hours Worked','(Injuries × 1,000,000) ÷ Hours','Lost Days ÷ Total Employees'],ans:1,exp:'TRIR = (Number of OSHA recordable incidents × 200,000) ÷ Total hours worked. The 200,000 normalizes the rate to 100 full-time employees × 2,000 hrs/year.'},
+  {id:'q18',cert:'OSHA30',cat:'Electrical Safety',q:'What is the minimum safe distance required from overhead power lines (under 50kV)?',opts:['5 feet','10 feet','15 feet','20 feet'],ans:1,exp:'29 CFR 1926.1408 and 1926.416 require a minimum clearance of 10 feet from overhead lines up to 50kV for all construction operations.'},
+  {id:'q19',cert:'OSHA30',cat:'Scaffolding',q:'How far must scaffold planks extend beyond their supports?',opts:['3 to 8 inches','6 to 18 inches','12 to 24 inches','At least 12 inches'],ans:1,exp:'29 CFR 1926.452 requires scaffold planks to extend at least 6 inches but no more than 18 inches beyond their supports. Too little = tip hazard. Too much = lever effect.'},
+  {id:'q20',cert:'OSHA30',cat:'PPE',q:'Which hard hat class provides the highest level of electrical protection?',opts:['Class C','Class G','Class E','Type II'],ans:2,exp:'Class E (Electrical) hard hats are tested to withstand up to 20,000 volts. Class G (General) = 2,200 volts. Class C (Conductive) = NO electrical protection. Type I/II refers to impact geometry, not electrical protection.'},
+  {id:'q21',cert:'OSHA30',cat:'Confined Spaces',q:'What oxygen level is considered IDLH in a confined space?',opts:['Below 19.5%','Below 18%','Below 20.5%','Any level below 21%'],ans:0,exp:'An oxygen level below 19.5% is oxygen-deficient and IDLH. Normal atmosphere is approximately 20.9% O₂. Above 23.5% is also IDLH (oxygen-enriched = enhanced fire/explosion risk).'},
+  {id:'q22',cert:'OSHA30',cat:'Hazard Communication',q:'Which GHS pictogram indicates a chemical that can cause death with a single exposure?',opts:['Exclamation mark (!)','Health hazard silhouette','Skull and crossbones','Flame'],ans:2,exp:'The skull and crossbones pictogram indicates acute toxicity Category 1–3 — chemicals that can cause death or severe injury after a single exposure. The exclamation mark indicates less severe acute toxicity.'},
+  {id:'q23',cert:'OSHA30',cat:'Excavation',q:'Who must inspect an excavation before each work shift?',opts:['OSHA inspector','Site superintendent','A Competent Person','A licensed structural engineer'],ans:2,exp:'29 CFR 1926.651(k) requires a Competent Person to inspect excavations, adjacent areas, and protective systems before each work shift and after any event that could increase hazard risk.'},
+  {id:'q24',cert:'STS-C',cat:'STS-C Concepts',q:'The "5 Whys" technique is used in:',opts:['Toolbox talk planning','Root Cause Analysis','Daily hazard assessments','TRIR calculation'],ans:1,exp:'The 5 Whys technique is a Root Cause Analysis method — you ask "why" iteratively (typically 5 times) to drill down from the immediate cause to the underlying root cause of an incident.'},
+  {id:'q25',cert:'OSHA30',cat:'Fall Protection',q:'Scaffold fall protection is required at 10 feet. General construction fall protection is required at:',opts:['4 feet','5 feet','6 feet','8 feet'],ans:2,exp:'General construction fall protection is required at 6 feet (29 CFR 1926.502). Scaffold-specific fall protection is required at 10 feet (Subpart L). General industry (1910) requires it at 4 feet.'},
+];
+
+const TOPICS=[
+  {id:'tp1',icon:'📋',title:'Introduction to OSHA',cert:['OSHA30'],pts:['OSH Act of 1970 created OSHA under the Dept. of Labor','Worker rights: request inspection, review records, refuse imminent danger work without retaliation','Employer obligations: provide safe workplace, PPE, training, and recordkeeping','OSHA penalties: Serious = up to $16,131/violation; Willful/Repeat = up to $161,323','General Duty Clause (5a1) = catch-all for hazards without a specific standard','Inspection priority order: Imminent danger → Fatality → Complaints → Referrals → Planned/Programmed','OSHA 300A Summary must be posted Feb 1 – April 30 each year'],tip:'Worker rights appear frequently on the OSHA 30 exam. Know all three: request inspection, review records, refuse dangerous work. Also know the difference between a Competent Person and a Qualified Person — they\'re tested repeatedly.'},
+  {id:'tp2',icon:'⚠️',title:'Focus Four Hazards',cert:['OSHA30'],pts:['Falls: #1 killer — required protection at 6 ft (construction), 10 ft (scaffolds)','Struck-by: 4 types — Falling, Flying, Swinging, Rolling objects','Caught-in/between: trench cave-in, rotating equipment, pinch points','Electrocution: 3rd leading cause — GFCI, LOTO, 10 ft clearance from overhead lines','Focus Four = 60%+ of all construction fatalities','Apply the Hierarchy of Controls to each Focus Four hazard'],tip:'Exam scenarios will describe a situation and ask which Focus Four hazard it represents. Know the definitions cold. Falls = most deaths. Also know which OSHA standards apply: 1926.502 (falls), 1926.404 (electrical), Subpart P (excavation), Subpart L (scaffold).'},
+  {id:'tp3',icon:'🦺',title:'Fall Protection',cert:['OSHA30','STS-C'],pts:['Three options: Guardrail, Safety Net, or PFAS (Personal Fall Arrest System)','PFAS requires: Anchorage (5,000 lbs), Full-body harness, Connecting means (lanyard/SRL)','Guardrail: 42" top rail, 21" mid-rail, 4" toeboard, 200 lb force capacity','Maximum free fall with PFAS: 6 feet','Total fall distance: free fall + deceleration (3.5 ft) + harness stretch (1 ft) + safety factor','Holes: cover, label "HOLE," and ensure cover supports 2× the expected load','Inspect harness before EVERY use — retire if impact-loaded or damaged'],tip:'Know the three options and when each is appropriate. Always calculate total fall distance to ensure clearance before clipping in. A 6-ft lanyard anchored at foot level can result in a 12+ ft total fall — the worker may still hit the ground.'},
+  {id:'tp4',icon:'⛏️',title:'Excavations & Trenching',cert:['OSHA30'],pts:['29 CFR 1926 Subpart P covers excavations','Competent Person required — classifies soil, inspects daily and after each hazard-changing event','Protective systems required at 5 ft or deeper','Soil classification: A (≥1.5 tsf), B (0.5–1.5 tsf), C (<0.5 tsf)','Sloping angles: A = 3/4:1 (53°), B = 1:1 (45°), C = 1.5:1 (34°)','Spoil pile: minimum 2 ft from edge','Access/egress: ladder or ramp every 25 ft of lateral travel','Water accumulation = stop work, remove workers, address water before re-entry'],tip:'The Competent Person role in excavations is a very common exam question. Know all 4 soil tests: visual, thumb penetration, pocket penetrometer, torvane. Excavation adjacent to a structure or previously backfilled soil defaults to Type C unless proven otherwise.'},
+  {id:'tp5',icon:'⚡',title:'Electrical Safety',cert:['OSHA30'],pts:['GFCI required on ALL temporary power in construction','Alternative to GFCI: Assured Equipment Grounding Conductor Program (AEGCP) — written program, quarterly testing, visual inspection before each use','Overhead power lines: minimum 10 ft clearance (more for higher voltages)','Extension cords: must be rated for hard or extra-hard use outdoors; must be 3-prong grounded','Damaged cords: remove from service immediately — never splice or repair in the field','LOTO (energy control): written program + personal locks required'],tip:'GFCI vs. AEGCP is a frequent exam question. Know what AEGCP requires: written program, visual inspection before each use, tested every 3 months, color-coded quarterly. Overhead clearance = 10 ft minimum — easy number to remember.'},
+  {id:'tp6',icon:'🏗️',title:'Scaffolding',cert:['OSHA30'],pts:['Fall protection at 10 ft on scaffolds (NOT 6 ft — key exam difference)','Supported scaffold capacity = 4× intended load; Suspended = 6× intended load','Competent Person must inspect before each work shift','Scaffold planks must extend 6–18 inches beyond support','Mudsills required on soft/unstable ground; base plates always required','Do not use scaffolds during storms or high winds','Only erect/dismantle under supervision of a Competent Person'],tip:'The 10-foot fall protection trigger is the #1 scaffold exam trap. Plank overhang = 6 to 18 inches. Capacity multipliers: supported = 4×, suspended = 6×. Competent Person inspection = before every shift.'},
+  {id:'tp7',icon:'🧪',title:'Hazard Communication',cert:['OSHA30'],pts:['HazCom Standard (29 CFR 1910.1200) applies to construction via 1926.59','Must have a written HazCom program','All containers must have GHS-compliant labels','SDS must be accessible to workers at all times during their shift','Workers must be trained on labels, SDS, and hazards of chemicals in their area','9 GHS pictograms: Flame, Flame/Circle, Exclamation, Health Hazard, Skull, Corrosion, Gas Cylinder, Exploding Bomb, Environment','SDS Sections to know: 2 (Hazards), 4 (First Aid), 8 (Exposure/PPE), 14 (Transport)'],tip:'Know all 9 pictograms and what they represent. Know SDS section numbers — especially 2, 4, 8, and 14. Signal words: DANGER = more severe, WARNING = less severe. Only one signal word per label.'},
+  {id:'tp8',icon:'📊',title:'Recordkeeping & Reporting',cert:['OSHA30','STS-C'],pts:['29 CFR 1904 — Recordkeeping rule applies to employers with 10+ employees','OSHA 300 Log: record recordable injuries/illnesses within 7 calendar days','OSHA 300A: Annual summary — post Feb 1 through April 30','OSHA 301: Individual incident investigation report — keep for 5 years','Recordable = requires more than first aid, OR restricted work, days away, job transfer, significant diagnosis','Report to OSHA: Fatality = 8 hours; Hospitalization/Amputation/Eye loss = 24 hours','TRIR = (Recordables × 200,000) ÷ Total Hours Worked'],tip:'Reporting timeframes are critical: fatality = 8 hours, amp/eye/hospitalization = 24 hours. The 300A posting period (Feb 1–April 30) is a guaranteed exam question. Know the difference between a recordable and a first-aid-only case.'},
+  {id:'tp9',icon:'🔄',title:'Safety Management Systems',cert:['STS-C'],pts:['SMS frameworks: ANSI/ASSP Z10, ISO 45001 (replaced OHSAS 18001 in 2018)','Core PDCA cycle: Plan → Do → Check → Act (continuous improvement)','Leading indicators: near-miss reports, safety observations, training completion, inspection rates','Lagging indicators: TRIR, DART rate, workers\' comp costs, severity rates','Safety culture = deep shared values and beliefs (slow to change)','Safety climate = current perceptions and attitudes (faster to change)','Management commitment is the #1 predictor of effective safety culture'],tip:'STS-C tests your ability to APPLY and EVALUATE safety programs, not just recite rules. Know PDCA cold. Be able to give 3 examples of leading indicators and 3 of lagging. ISO 45001 replaced OHSAS 18001 — this distinction appears on the exam.'},
+  {id:'tp10',icon:'🔍',title:'Incident Investigation',cert:['STS-C'],pts:['Purpose: prevent recurrence — NOT to assign blame','Investigate immediately while evidence is fresh; preserve the scene','3 cause levels: Immediate/Direct → Contributing/Indirect → Root Cause','5 Whys technique: ask "why" iteratively to find the systemic root cause','Fishbone (Ishikawa) diagram: Man, Machine, Method, Material, Environment','NEAR MISSES must be investigated as thoroughly as injuries','Corrective actions: apply hierarchy of controls (eliminate first, PPE last)','Track and verify corrective actions after implementation'],tip:'Know the 5 Whys technique and be ready to apply it to a scenario. The phrase that drives all investigation: "to prevent recurrence, not to assign blame." Immediate cause is NOT the same as root cause — the exam will test this distinction.'},
+  {id:'tp11',icon:'🔀',title:'Behavior-Based Safety & Culture',cert:['STS-C'],pts:['BBS = observe safe/at-risk behaviors, provide feedback, reinforce positive behaviors','Heinrich\'s Triangle: 1 fatality : 29 serious : 300 minor : thousands of near misses','Fix the base of the triangle (near misses) to protect the peak (fatalities)','Positive reinforcement of safe behavior is more effective than punishment','Workers are not the root cause of incidents — systems are','Crew engagement and participation are key to sustainable safety culture','Stop Work Authority: every worker has the right and duty to stop unsafe work'],tip:'STS-C heavily tests safety culture concepts. Know Heinrich\'s Triangle ratios. Know the difference between Safety Culture (deep beliefs, slow to change) and Safety Climate (current attitudes, faster to shift). Stop Work Authority = everyone\'s right.',},
+];
+
+// ── Category Colors ────────────────────────────────────────────────────────────
+const CC={
+  'OSHA Fundamentals':'#3b82f6','Focus Four':'#ef4444','Fall Protection':'#ff6600',
+  'Excavation & Trenching':'#d97706','Electrical Safety':'#eab308','Scaffolding':'#8b5cf6',
+  'Hazard Communication':'#06b6d4','PPE':'#22c55e','Confined Spaces':'#ec4899',
+  'STS-C Concepts':'#10b981','Health Hazards':'#64748b',
+};
+const gc=c=>CC[c]||'#ff6600';
+
+// ── Styles ────────────────────────────────────────────────────────────────────
+const s={
+  card:(extra={})=>({background:'var(--card)',border:'1px solid var(--border)',borderRadius:'12px',padding:'22px',...extra}),
+  badge:(col,extra={})=>({display:'inline-block',padding:'2px 9px',borderRadius:'20px',fontSize:'11px',fontWeight:700,letterSpacing:'0.06em',textTransform:'uppercase',background:col+'22',color:col,border:`1px solid ${col}44`,...extra}),
+  h1:{fontFamily:'var(--font-d)',fontWeight:900,fontSize:'36px',letterSpacing:'0.02em',textTransform:'uppercase'},
+  h2:{fontFamily:'var(--font-d)',fontWeight:800,fontSize:'22px',letterSpacing:'0.03em',textTransform:'uppercase'},
+  label:{fontFamily:'var(--font-m)',fontSize:'11px',color:'var(--dim)',letterSpacing:'0.1em',textTransform:'uppercase'},
+  btn:(v='primary')=>{
+    const m={primary:{background:'var(--orange)',color:'#000'},secondary:{background:'#1e2535',color:'var(--text)',border:'1px solid var(--border2)'},ghost:{background:'transparent',color:'var(--muted)',border:'1px solid var(--border)'},success:{background:'var(--green)',color:'#000'},danger:{background:'var(--red)',color:'#fff'}};
+    return{padding:'9px 18px',borderRadius:'8px',border:'none',fontFamily:'var(--font-d)',fontWeight:700,fontSize:'14px',letterSpacing:'0.05em',textTransform:'uppercase',cursor:'pointer',display:'inline-flex',alignItems:'center',gap:'6px',transition:'opacity 0.15s',...(m[v]||m.primary)};
+  },
+  input:{background:'var(--card)',border:'1px solid var(--border2)',borderRadius:'8px',padding:'9px 13px',color:'var(--text)',fontFamily:'var(--font-b)',fontSize:'14px',outline:'none',width:'100%'},
+  row:(g=12)=>({display:'flex',alignItems:'center',gap:`${g}px`,flexWrap:'wrap'}),
+};
+
+// ── Dashboard ──────────────────────────────────────────────────────────────────
+function Dashboard({cards,go}){
+  const total=TERMS.length;
+  const studied=Object.keys(cards).length;
+  const mastered=Object.values(cards).filter(c=>c.interval>=21).length;
+  const due=TERMS.filter(t=>isDue(cards[t.id])).length;
+  const stat=(label,val,sub,col='var(--orange)')=>(
+    <div style={{...s.card(),borderTop:`3px solid ${col}`}}>
+      <div style={s.label}>{label}</div>
+      <div style={{fontFamily:'var(--font-d)',fontWeight:900,fontSize:'44px',color:col,lineHeight:1.1,margin:'6px 0'}}>{val}</div>
+      {sub&&<div style={{fontSize:'12px',color:'var(--muted)'}}>{sub}</div>}
+    </div>
+  );
+  return(
+    <div className="fade">
+      <div style={{marginBottom:28}}>
+        <div style={{...s.label,color:'var(--orange)',marginBottom:6}}>Safety Pro Study</div>
+        <h1 style={{...s.h1,marginBottom:8}}>Command Center</h1>
+        <p style={{color:'var(--muted)',maxWidth:520}}>Your OSHA 30 & STS-C study hub. Built on spaced repetition and active recall — the same science behind the world's best memory tools.</p>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(170px,1fr))',gap:14,marginBottom:26}}>
+        {stat('Cards Due',due,`of ${total} total`,'var(--orange)')}
+        {stat('Studied',studied,`${total-studied} not started`,'var(--blue)')}
+        {stat('Mastered',mastered,'interval ≥ 21 days','var(--green)')}
+        {stat('Quiz Bank',QUIZ.length,'practice questions','var(--purple)')}
+      </div>
+      <div style={{...s.card(),marginBottom:22}}>
+        <h2 style={{...s.h2,marginBottom:14}}>🚀 Jump In</h2>
+        <div style={s.row(10)}>
+          <button style={s.btn('primary')} onClick={()=>go('cards')}>📇 Flashcards {due>0&&`(${due} due)`}</button>
+          <button style={s.btn('secondary')} onClick={()=>go('quiz')}>✅ Take a Quiz</button>
+          <button style={s.btn('ghost')} onClick={()=>go('glossary')}>📖 Glossary</button>
+          <button style={s.btn('ghost')} onClick={()=>go('topics')}>📚 Study Guide</button>
+        </div>
+      </div>
+      <div style={{...s.card(),marginBottom:22,borderColor:'#ff660033',background:'#ff660008'}}>
+        <h2 style={{...s.h2,marginBottom:14}}>🧠 The Science Behind This App</h2>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(190px,1fr))',gap:10}}>
+          {[
+            {icon:'📅',n:'Spaced Repetition',t:'Hard cards come back sooner. Easy cards come back weeks later. Based on the Ebbinghaus Forgetting Curve — review at the right time, not randomly.'},
+            {icon:'🧠',n:'Active Recall',t:'Testing yourself is 2–3× more effective than re-reading. Every flashcard flip and quiz question forces your brain to reconstruct the memory.'},
+            {icon:'🔗',n:'Elaborative Encoding',t:'Every term has a real field example and a mnemonic. Connecting new info to vivid scenarios makes memories stick far longer.'},
+            {icon:'✅',n:'The Testing Effect',t:'Getting tested — even when you get it wrong — strengthens memory more than studying alone. Wrong answers + correction = powerful consolidation.'},
+            {icon:'🔀',n:'Interleaving',t:'Mixing topics in quizzes is harder but leads to better long-term retention. The difficulty IS the learning.'},
+          ].map(m=>(
+            <div key={m.n} style={{background:'var(--bg)',borderRadius:8,padding:14,border:'1px solid var(--border)'}}>
+              <div style={{fontSize:20,marginBottom:6}}>{m.icon}</div>
+              <div style={{fontWeight:700,fontSize:13,marginBottom:4}}>{m.n}</div>
+              <div style={{fontSize:12,color:'var(--muted)',lineHeight:1.5}}>{m.t}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Flashcards ─────────────────────────────────────────────────────────────────
+function Flashcards({cards,onUpdate}){
+  const [flipped,setFlipped]=useState(false);
+  const [showMem,setShowMem]=useState(false);
+  const [filter,setFilter]=useState('due');
+  const [catF,setCatF]=useState('All');
+  const [idx,setIdx]=useState(0);
+  const cats=['All',...new Set(TERMS.map(t=>t.cat))];
+  const pool=useMemo(()=>{
+    let p=TERMS;
+    if(catF!=='All')p=p.filter(t=>t.cat===catF);
+    if(filter==='due')p=p.filter(t=>isDue(cards[t.id]));
+    if(filter==='new')p=p.filter(t=>!cards[t.id]);
+    return p;
+  },[filter,catF,cards]);
+  const card=pool[idx];
+  const rate=q=>{
+    if(!card)return;
+    onUpdate(card.id,sm2(cards[card.id],q));
+    setFlipped(false);setShowMem(false);
+    setIdx(p=>p+1<pool.length?p+1:0);
+  };
+  if(!card)return(
+    <div className="fade">
+      <h1 style={{...s.h1,marginBottom:20}}>📇 Flashcards</h1>
+      <div style={{...s.card(),textAlign:'center',padding:'50px 30px'}}>
+        <div style={{fontSize:48,marginBottom:12}}>🎉</div>
+        <h2 style={s.h2}>All Caught Up!</h2>
+        <p style={{color:'var(--muted)',margin:'10px 0 20px'}}>
+          {filter==='due'?'No cards due right now. Come back later or study all cards.':'No cards match this filter.'}
+        </p>
+        <div style={s.row(10)}>
+          <button style={s.btn('primary')} onClick={()=>{setFilter('all');setCatF('All');setIdx(0);}}>Study All Cards</button>
+          <button style={s.btn('ghost')} onClick={()=>{setFilter('due');setIdx(0);}}>Reset to Due</button>
+        </div>
+      </div>
+    </div>
+  );
+  const col=gc(card.cat);
+  const st=cards[card.id]||{};
+  return(
+    <div className="fade">
+      <div style={{...s.row(12),marginBottom:18,justifyContent:'space-between',flexWrap:'wrap'}}>
+        <h1 style={s.h1}>📇 Flashcards</h1>
+        <div style={s.row(8)}>
+          <select style={{...s.input,width:'auto',padding:'7px 10px',fontSize:13}} value={filter} onChange={e=>{setFilter(e.target.value);setIdx(0);}}>
+            <option value="due">Due Cards</option>
+            <option value="new">New Only</option>
+            <option value="all">All Cards</option>
+          </select>
+          <select style={{...s.input,width:'auto',padding:'7px 10px',fontSize:13}} value={catF} onChange={e=>{setCatF(e.target.value);setIdx(0);}}>
+            {cats.map(c=><option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+      </div>
+      <div style={{display:'flex',justifyContent:'space-between',marginBottom:5}}>
+        <span style={s.label}>{idx+1} / {pool.length}</span>
+        <span style={{...s.label,color:col}}>{card.cat}</span>
+      </div>
+      <div style={{background:'var(--border)',borderRadius:4,height:3,marginBottom:18}}>
+        <div style={{width:`${((idx+1)/pool.length)*100}%`,background:col,height:3,borderRadius:4,transition:'width 0.3s'}}/>
+      </div>
+      <div onClick={()=>{if(!flipped)setFlipped(true);}} style={{background:flipped?'var(--card)':'#0d1017',border:`2px solid ${flipped?col:'var(--border2)'}`,borderRadius:14,padding:'36px 32px',minHeight:260,cursor:flipped?'default':'pointer',transition:'all 0.25s',marginBottom:18,display:'flex',flexDirection:'column',justifyContent:'center'}}>
+        <div style={{...s.row(8),marginBottom:18,flexWrap:'wrap'}}>
+          <span style={s.badge(col)}>{card.cat}</span>
+          {card.tags?.includes('KEY')&&<span style={s.badge('var(--orange)')}>KEY TERM</span>}
+          {card.tags?.includes('OSHA30')&&<span style={s.badge('var(--blue)')}>OSHA30</span>}
+          {card.tags?.includes('STS-C')&&<span style={s.badge('#10b981')}>STS-C</span>}
+        </div>
+        {!flipped?(
+          <div>
+            <div style={{...s.label,marginBottom:10}}>Term</div>
+            <div style={{fontFamily:'var(--font-d)',fontWeight:900,fontSize:34,marginBottom:8,lineHeight:1.1}}>{card.term}</div>
+            <div style={{color:'var(--muted)',fontSize:15,fontStyle:'italic'}}>{card.short}</div>
+            <div style={{marginTop:28,color:'var(--dim)',fontSize:12,display:'flex',alignItems:'center',gap:6}}>
+              <span>👆</span><span>Tap to reveal the definition</span>
+            </div>
+          </div>
+        ):(
+          <div>
+            <div style={{...s.label,marginBottom:10}}>Definition</div>
+            <div style={{fontSize:15,lineHeight:1.75,marginBottom:18}}>{card.def}</div>
+            <div style={{borderTop:'1px solid var(--border)',paddingTop:14,marginBottom:14}}>
+              <div style={{...s.label,color:'var(--yellow)',marginBottom:6}}>⚡ Field Example</div>
+              <div style={{color:'#c9a959',fontSize:13,fontStyle:'italic',lineHeight:1.6}}>{card.ex}</div>
+            </div>
+            {!showMem?(
+              <button onClick={e=>{e.stopPropagation();setShowMem(true);}} style={{...s.btn('ghost'),padding:'5px 11px',fontSize:12}}>🧠 Show Memory Trick</button>
+            ):(
+              <div style={{background:'#ff660011',border:'1px solid #ff660030',borderRadius:8,padding:12}}>
+                <div style={{...s.label,color:'var(--orange)',marginBottom:5}}>🧠 Memory Trick</div>
+                <div style={{color:'#f0a060',fontSize:13,lineHeight:1.6}}>{card.mem}</div>
+              </div>
+            )}
+            {st.interval&&<div style={{marginTop:10,...s.label}}>Last interval: {st.interval} day{st.interval!==1?'s':''} · Reps: {st.reps}</div>}
+          </div>
+        )}
+      </div>
+      {flipped?(
+        <div className="fade">
+          <div style={{...s.label,marginBottom:10,textAlign:'center'}}>How well did you know this?</div>
+          <div style={{display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap',marginBottom:10}}>
+            {[['💀 Blackout','danger',0],['😰 Hard','ghost',2],['🤔 Good','ghost',3],['✅ Easy','success',5]].map(([lbl,v,q])=>(
+              <button key={q} style={{...s.btn(v),...(v==='ghost'&&q===2?{borderColor:'var(--red)',color:'var(--red)'}:v==='ghost'&&q===3?{borderColor:'var(--yellow)',color:'var(--yellow)'}:{})}} onClick={()=>rate(q)}>{lbl}</button>
+            ))}
+          </div>
+          <div style={{textAlign:'center',color:'var(--dim)',fontSize:12}}>Rate honestly — the algorithm works best when you are truthful with yourself</div>
+        </div>
+      ):(
+        <div style={s.row(10)}>
+          <button style={s.btn('ghost')} onClick={()=>setIdx(p=>Math.max(0,p-1))}>← Prev</button>
+          <button style={{...s.btn('ghost'),flex:1,justifyContent:'center'}} onClick={()=>setFlipped(true)}>Reveal Answer</button>
+          <button style={s.btn('ghost')} onClick={()=>setIdx(p=>Math.min(pool.length-1,p+1))}>Next →</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Glossary ───────────────────────────────────────────────────────────────────
+function Glossary(){
+  const [search,setSearch]=useState('');
+  const [catF,setCatF]=useState('All');
+  const [open,setOpen]=useState(null);
+  const cats=['All',...new Set(TERMS.map(t=>t.cat))];
+  const filtered=useMemo(()=>TERMS.filter(t=>{
+    const m=search.toLowerCase();
+    return(!search||(t.term+t.def+t.short+t.mem+t.ex).toLowerCase().includes(m))&&(catF==='All'||t.cat===catF);
+  }),[search,catF]);
+  return(
+    <div className="fade">
+      <h1 style={{...s.h1,marginBottom:6}}>📖 Glossary</h1>
+      <p style={{color:'var(--muted)',marginBottom:18}}>{TERMS.length} terms — every one with a field example and memory trick</p>
+      <div style={{display:'grid',gridTemplateColumns:'1fr auto',gap:10,marginBottom:16}}>
+        <input style={s.input} placeholder="🔍 Search terms, definitions, examples..." value={search} onChange={e=>setSearch(e.target.value)}/>
+        <select style={{...s.input,width:'auto'}} value={catF} onChange={e=>setCatF(e.target.value)}>
+          {cats.map(c=><option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+      <div style={{...s.label,marginBottom:12}}>Showing {filtered.length} terms</div>
+      <div style={{display:'flex',flexDirection:'column',gap:7}}>
+        {filtered.map(t=>{
+          const col=gc(t.cat),isOpen=open===t.id;
+          return(
+            <div key={t.id} style={{background:'var(--card)',border:`1px solid ${isOpen?col+'55':'var(--border)'}`,borderRadius:10,overflow:'hidden',transition:'border-color 0.2s'}}>
+              <button onClick={()=>setOpen(isOpen?null:t.id)} style={{width:'100%',padding:'14px 18px',background:'transparent',border:'none',cursor:'pointer',display:'flex',alignItems:'center',gap:12,textAlign:'left'}}>
+                <div style={{width:4,height:36,background:col,borderRadius:2,flexShrink:0}}/>
+                <div style={{flex:1}}>
+                  <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:3,flexWrap:'wrap'}}>
+                    <span style={{fontFamily:'var(--font-d)',fontWeight:800,fontSize:17}}>{t.term}</span>
+                    <span style={s.badge(col)}>{t.cat}</span>
+                    {t.tags?.includes('KEY')&&<span style={s.badge('var(--orange)')}>KEY</span>}
+                  </div>
+                  <div style={{fontSize:13,color:'var(--muted)'}}>{t.short}</div>
+                </div>
+                <span style={{color:'var(--dim)',transform:isOpen?'rotate(180deg)':'none',transition:'transform 0.2s'}}>▼</span>
+              </button>
+              {isOpen&&(
+                <div style={{padding:'0 18px 18px 38px',animation:'fadeIn 0.2s ease'}}>
+                  <div style={{lineHeight:1.75,marginBottom:14,color:'#d0d5e8'}}>{t.def}</div>
+                  <div style={{marginBottom:12}}>
+                    <div style={{...s.label,color:'var(--yellow)',marginBottom:5}}>⚡ Field Example</div>
+                    <div style={{color:'#c9a959',fontSize:13,fontStyle:'italic',lineHeight:1.6}}>{t.ex}</div>
+                  </div>
+                  <div style={{background:'#ff660010',border:'1px solid #ff660028',borderRadius:8,padding:12}}>
+                    <div style={{...s.label,color:'var(--orange)',marginBottom:5}}>🧠 Memory Trick</div>
+                    <div style={{color:'#f0a060',fontSize:13,lineHeight:1.6}}>{t.mem}</div>
+                  </div>
+                  <div style={{...s.row(6),marginTop:10}}>
+                    {t.tags?.map(tag=><span key={tag} style={s.badge('#64748b')}>{tag}</span>)}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {filtered.length===0&&<div style={{...s.card(),textAlign:'center',padding:40,color:'var(--muted)'}}>No terms found. Try a different search.</div>}
+      </div>
+    </div>
+  );
+}
+
+// ── Quiz ───────────────────────────────────────────────────────────────────────
+function Quiz(){
+  const [cert,setCert]=useState('All');
+  const [size,setSize]=useState(10);
+  const [quiz,setQuiz]=useState(null);
+  const [cur,setCur]=useState(0);
+  const [ans,setAns]=useState({});
+  const [sel,setSel]=useState(null);
+  const [done,setDone]=useState(false);
+  const start=()=>{
+    let p=QUIZ;
+    if(cert!=='All')p=p.filter(q=>q.cert===cert||q.cert==='Both');
+    const q=[...p].sort(()=>Math.random()-0.5).slice(0,Math.min(size,p.length));
+    setQuiz(q);setCur(0);setAns({});setSel(null);setDone(false);
+  };
+  const pick=i=>{
+    if(sel!==null)return;
+    setSel(i);setAns(a=>({...a,[quiz[cur].id]:i}));
+  };
+  const next=()=>{
+    if(cur+1>=quiz.length){setDone(true);}
+    else{setCur(c=>c+1);setSel(null);}
+  };
+  if(done&&quiz){
+    const score=quiz.filter(q=>ans[q.id]===q.ans).length;
+    const pct=Math.round(score/quiz.length*100);
+    const pass=pct>=70;
+    return(
+      <div className="fade">
+        <h1 style={{...s.h1,marginBottom:22}}>✅ Results</h1>
+        <div style={{...s.card(),textAlign:'center',marginBottom:22,borderTop:`4px solid ${pass?'var(--green)':'var(--red)'}`}}>
+          <div style={{fontSize:56,marginBottom:8}}>{pass?'🎯':'📚'}</div>
+          <div style={{fontFamily:'var(--font-d)',fontWeight:900,fontSize:72,color:pass?'var(--green)':'var(--red)',lineHeight:1}}>{pct}%</div>
+          <div style={{color:'var(--muted)',fontSize:17,margin:'6px 0 4px'}}>{score} / {quiz.length} correct</div>
+          <div style={{fontFamily:'var(--font-d)',fontWeight:700,fontSize:20,color:pass?'var(--green)':'var(--red)'}}>{pass?'PASSING SCORE ✓':'KEEP STUDYING — ALMOST THERE'}</div>
+          <p style={{color:'var(--dim)',marginTop:6,fontSize:12}}>OSHA 30 and STS-C typically require 70% to pass.</p>
+        </div>
+        <h2 style={{...s.h2,marginBottom:14}}>Review All Answers</h2>
+        <div style={{display:'flex',flexDirection:'column',gap:10,marginBottom:22}}>
+          {quiz.map((q,i)=>{
+            const ua=ans[q.id],ok=ua===q.ans;
+            return(
+              <div key={q.id} style={{...s.card(),borderLeft:`4px solid ${ok?'var(--green)':'var(--red)'}`}}>
+                <div style={{fontWeight:600,marginBottom:8}}>Q{i+1}. {q.q}</div>
+                <div style={{marginBottom:8}}>
+                  {q.opts.map((opt,j)=>(
+                    <div key={j} style={{padding:'5px 10px',borderRadius:6,fontSize:13,marginBottom:3,background:j===q.ans?'#22c55e22':j===ua&&!ok?'#ef444422':'transparent',color:j===q.ans?'var(--green)':j===ua&&!ok?'var(--red)':'var(--muted)'}}>
+                      {j===q.ans?'✓':j===ua?'✗':'○'} {opt}
+                    </div>
+                  ))}
+                </div>
+                <div style={{fontSize:13,color:'var(--muted)',borderTop:'1px solid var(--border)',paddingTop:8}}>{q.exp}</div>
+              </div>
+            );
+          })}
+        </div>
+        <div style={s.row(10)}>
+          <button style={s.btn('primary')} onClick={start}>🔄 Retake Quiz</button>
+          <button style={s.btn('ghost')} onClick={()=>setQuiz(null)}>New Setup</button>
+        </div>
+      </div>
+    );
+  }
+  if(!quiz)return(
+    <div className="fade">
+      <h1 style={{...s.h1,marginBottom:8}}>✅ Practice Quiz</h1>
+      <p style={{color:'var(--muted)',marginBottom:22}}>Active recall is 2–3× more effective than reading. Test yourself now.</p>
+      <div style={{...s.card(),maxWidth:480}}>
+        <h2 style={{...s.h2,marginBottom:18}}>Quiz Setup</h2>
+        <div style={{marginBottom:14}}>
+          <label style={{...s.label,display:'block',marginBottom:6}}>Certification Focus</label>
+          <select style={s.input} value={cert} onChange={e=>setCert(e.target.value)}>
+            <option value="All">All (OSHA 30 + STS-C)</option>
+            <option value="OSHA30">OSHA 30 Only</option>
+            <option value="STS-C">STS-C Only</option>
+          </select>
+        </div>
+        <div style={{marginBottom:22}}>
+          <label style={{...s.label,display:'block',marginBottom:6}}>Number of Questions: {size}</label>
+          <input type="range" min="5" max={QUIZ.length} step="5" value={size} onChange={e=>setSize(Number(e.target.value))} style={{width:'100%',accentColor:'var(--orange)'}}/>
+          <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:'var(--dim)',marginTop:4}}>
+            <span>5</span><span>{QUIZ.length} (all)</span>
+          </div>
+        </div>
+        <button style={{...s.btn('primary'),width:'100%',justifyContent:'center',padding:14}} onClick={start}>🚀 Start Quiz</button>
+      </div>
+    </div>
+  );
+  const q=quiz[cur];
+  return(
+    <div className="fade">
+      <div style={{...s.row(12),justifyContent:'space-between',marginBottom:8,flexWrap:'wrap'}}>
+        <h1 style={s.h1}>Question {cur+1} / {quiz.length}</h1>
+        <span style={s.badge('#64748b')}>{q.cat}</span>
+      </div>
+      <div style={{background:'var(--border)',borderRadius:4,height:4,marginBottom:22}}>
+        <div style={{width:`${(cur/quiz.length)*100}%`,background:'var(--orange)',height:4,borderRadius:4,transition:'width 0.3s'}}/>
+      </div>
+      <div style={{...s.card(),marginBottom:18}}>
+        <div style={{...s.row(8),marginBottom:12}}>
+          <span style={s.badge(q.cert==='OSHA30'?'var(--blue)':'#10b981')}>{q.cert}</span>
+        </div>
+        <div style={{fontSize:19,fontWeight:600,lineHeight:1.5}}>{q.q}</div>
+      </div>
+      <div style={{display:'flex',flexDirection:'column',gap:10,marginBottom:18}}>
+        {q.opts.map((opt,i)=>{
+          let bg='var(--card)',border='1px solid var(--border2)',col='var(--text)';
+          if(sel!==null){
+            if(i===q.ans){bg='#22c55e22';border='1px solid var(--green)';col='var(--green)';}
+            else if(i===sel){bg='#ef444422';border='1px solid var(--red)';col='var(--red)';}
+          }
+          return(
+            <button key={i} onClick={()=>pick(i)} disabled={sel!==null} style={{background:bg,border,color:col,padding:'13px 16px',borderRadius:10,textAlign:'left',fontSize:15,cursor:sel!==null?'default':'pointer',transition:'all 0.2s',fontFamily:'var(--font-b)',lineHeight:1.5}}>
+              <span style={{fontFamily:'var(--font-m)',marginRight:10,opacity:0.5}}>{String.fromCharCode(65+i)}.</span>{opt}
+            </button>
+          );
+        })}
+      </div>
+      {sel!==null&&(
+        <div className="fade">
+          <div style={{...s.card(),marginBottom:16,borderColor:sel===q.ans?'#22c55e44':'#ef444444'}}>
+            <div style={{fontFamily:'var(--font-d)',fontWeight:700,color:sel===q.ans?'var(--green)':'var(--red)',marginBottom:6,fontSize:16,textTransform:'uppercase',letterSpacing:'0.04em'}}>{sel===q.ans?'✓ Correct!':'✗ Incorrect'}</div>
+            <div style={{lineHeight:1.7,color:'#d0d5e8'}}>{q.exp}</div>
+          </div>
+          <button style={{...s.btn('primary'),width:'100%',justifyContent:'center',padding:13}} onClick={next}>{cur+1>=quiz.length?'📊 See Results':'Next Question →'}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Study Topics ───────────────────────────────────────────────────────────────
+function Topics(){
+  const [sel,setSel]=useState(null);
+  const [cert,setCert]=useState('All');
+  const filtered=TOPICS.filter(t=>cert==='All'||t.cert.includes(cert));
+  if(sel){
+    const t=TOPICS.find(x=>x.id===sel);
+    return(
+      <div className="fade">
+        <button style={{...s.btn('ghost'),marginBottom:18}} onClick={()=>setSel(null)}>← Back to Topics</button>
+        <div style={{...s.row(10),marginBottom:18,flexWrap:'wrap'}}>
+          <span style={{fontSize:26}}>{t.icon}</span>
+          <h1 style={s.h1}>{t.title}</h1>
+          <div style={s.row(6)}>{t.cert.map(c=><span key={c} style={s.badge(c==='OSHA30'?'var(--blue)':'#10b981')}>{c}</span>)}</div>
+        </div>
+        <div style={{...s.card(),marginBottom:18,borderTop:'3px solid var(--orange)'}}>
+          <h2 style={{...s.h2,marginBottom:14,fontSize:17}}>🔑 Key Points to Study</h2>
+          <div style={{display:'flex',flexDirection:'column',gap:10}}>
+            {t.pts.map((pt,i)=>(
+              <div key={i} style={{display:'flex',gap:12,alignItems:'flex-start'}}>
+                <span style={{color:'var(--orange)',fontFamily:'var(--font-m)',fontSize:12,flexShrink:0,marginTop:3}}>{String(i+1).padStart(2,'0')}</span>
+                <div style={{lineHeight:1.65,color:'#d0d5e8'}}>{pt}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div style={{...s.card(),background:'#1a1506',borderColor:'var(--yellow)'}}>
+          <div style={{...s.row(8),marginBottom:8}}>
+            <span>💡</span>
+            <span style={{fontFamily:'var(--font-d)',fontWeight:700,color:'var(--yellow)',fontSize:15,textTransform:'uppercase',letterSpacing:'0.04em'}}>Exam Study Tip</span>
+          </div>
+          <div style={{color:'#c9a959',lineHeight:1.7}}>{t.tip}</div>
+        </div>
+      </div>
+    );
+  }
+  return(
+    <div className="fade">
+      <div style={{...s.row(12),justifyContent:'space-between',marginBottom:20,flexWrap:'wrap'}}>
+        <div>
+          <h1 style={{...s.h1,marginBottom:4}}>📚 Study Guide</h1>
+          <p style={{color:'var(--muted)'}}>Topic outlines + exam tips for OSHA 30 & STS-C</p>
+        </div>
+        <div style={s.row(8)}>
+          {['All','OSHA30','STS-C'].map(c=>(
+            <button key={c} onClick={()=>setCert(c)} style={{...s.btn(cert===c?'primary':'ghost'),padding:'7px 14px',fontSize:13,...(cert===c&&c==='OSHA30'?{background:'var(--blue)',color:'#fff'}:cert===c&&c==='STS-C'?{background:'#10b981',color:'#000'}:{})}}>{c}</button>
+          ))}
+        </div>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))',gap:14}}>
+        {filtered.map(t=>(
+          <button key={t.id} onClick={()=>setSel(t.id)} style={{...s.card(),textAlign:'left',cursor:'pointer',transition:'all 0.2s',border:'1px solid var(--border)'}}
+            onMouseEnter={e=>{e.currentTarget.style.borderColor='#ff660066';e.currentTarget.style.background='#1a1d24';}}
+            onMouseLeave={e=>{e.currentTarget.style.borderColor='var(--border)';e.currentTarget.style.background='var(--card)';}}>
+            <div style={{fontSize:26,marginBottom:10}}>{t.icon}</div>
+            <div style={{fontFamily:'var(--font-d)',fontWeight:800,fontSize:19,marginBottom:6}}>{t.title}</div>
+            <div style={{fontSize:13,color:'var(--muted)',marginBottom:12}}>{t.pts.length} key points</div>
+            <div style={s.row(6)}>{t.cert.map(c=><span key={c} style={s.badge(c==='OSHA30'?'var(--blue)':'#10b981')}>{c}</span>)}</div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Root App ───────────────────────────────────────────────────────────────────
+function App(){
+  const [view,setView]=useState('dashboard');
+  const [cards,setCards]=useState(()=>{try{const s=localStorage.getItem('sp_cards');return s?JSON.parse(s):{}}catch{return{}}});
+  useEffect(()=>{try{localStorage.setItem('sp_cards',JSON.stringify(cards));}catch{}},[cards]);
+  const upd=useCallback((id,st)=>setCards(p=>({...p,[id]:st})),[]);
+  const due=TERMS.filter(t=>isDue(cards[t.id])).length;
+  const nav=[['dashboard','⌂ Home'],['cards','📇 Cards'],['quiz','✅ Quiz'],['glossary','📖 Glossary'],['topics','📚 Guide']];
+  return(
+    <div style={{minHeight:'100vh',background:'var(--bg)',display:'flex',flexDirection:'column'}}>
+      <nav style={{background:'#0d1017',borderBottom:'1px solid var(--border)',padding:'0 20px',height:58,display:'flex',alignItems:'center',justifyContent:'space-between',position:'sticky',top:0,zIndex:100}}>
+        <div style={{fontFamily:'var(--font-d)',fontWeight:900,fontSize:20,letterSpacing:'0.04em',color:'var(--orange)',textTransform:'uppercase',display:'flex',alignItems:'center',gap:8}}>
+          <span>🦺</span><span>SafetyPro</span><span style={{fontWeight:300,color:'var(--dim)',fontSize:13}}>STUDY</span>
+        </div>
+        <div style={{display:'flex',gap:3,flexWrap:'wrap'}}>
+          {nav.map(([key,lbl])=>(
+            <button key={key} onClick={()=>setView(key)} style={{padding:'6px 12px',borderRadius:6,border:'none',background:view===key?'var(--orange)':'transparent',color:view===key?'#000':'var(--muted)',fontFamily:'var(--font-d)',fontWeight:700,fontSize:13,letterSpacing:'0.05em',textTransform:'uppercase',cursor:'pointer',display:'flex',alignItems:'center',gap:4}}>
+              {lbl}
+              {key==='cards'&&due>0&&<span style={{background:'var(--red)',color:'#fff',borderRadius:10,padding:'1px 5px',fontSize:10,fontWeight:700}}>{due}</span>}
+            </button>
+          ))}
+        </div>
+      </nav>
+      <main style={{flex:1,padding:'26px 22px',maxWidth:1060,margin:'0 auto',width:'100%'}}>
+        {view==='dashboard'&&<Dashboard cards={cards} go={setView}/>}
+        {view==='cards'&&<Flashcards cards={cards} onUpdate={upd}/>}
+        {view==='quiz'&&<Quiz/>}
+        {view==='glossary'&&<Glossary/>}
+        {view==='topics'&&<Topics/>}
+      </main>
+      <footer style={{textAlign:'center',padding:'16px',color:'var(--border2)',fontSize:11,fontFamily:'var(--font-m)',borderTop:'1px solid #1a1d24'}}>
+        SAFETYPRO STUDY · OSHA 30 & STS-C · Spaced Repetition + Active Recall
+      </footer>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
